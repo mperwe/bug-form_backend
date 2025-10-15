@@ -1,0 +1,10 @@
+# Ignore dependencies
+node_modules/
+
+
+# Ignore environment files
+.env
+
+# Ignore uploads and logs
+uploads/
+*.log

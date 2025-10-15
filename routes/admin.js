@@ -1,15 +1,38 @@
 const express = require("express");
 const router = express.Router();
 const db = require("../lib/db");
+const jwt = require("jsonwebtoken");
+const { Parser } = require("json2csv"); // for CSV export
 
-// Simple token middleware
-function checkAdmin(req, res, next) {
-  const token = req.headers["x-admin-token"];
-  if (token === process.env.ADMIN_TOKEN) return next();
-  res.status(401).json({ error: "Unauthorized" });
+const ADMIN_USER = process.env.ADMIN_USER || "admin";
+const ADMIN_PASS = process.env.ADMIN_PASS || "password";
+const SECRET_KEY = process.env.ADMIN_SECRET || "supersecret";
+
+// 🧩 Admin Login
+router.post("/login", (req, res) => {
+  const { username, password } = req.body;
+  if (username === ADMIN_USER && password === ADMIN_PASS) {
+    const token = jwt.sign({ username }, SECRET_KEY, { expiresIn: "12h" });
+    return res.json({ success: true, token });
+  }
+  return res.status(401).json({ error: "Invalid credentials" });
+});
+
+// 🛡️ Middleware to verify token
+function auth(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) return res.status(401).json({ error: "No token provided" });
+
+  const token = authHeader.split(" ")[1];
+  try {
+    jwt.verify(token, SECRET_KEY);
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: "Invalid token" });
+  }
 }
 
-// GET total count
+// 📊 Total count (public)
 router.get("/count", async (req, res) => {
   try {
     const [rows] = await db.query("SELECT COUNT(*) AS total FROM registrations");
@@ -20,11 +43,11 @@ router.get("/count", async (req, res) => {
   }
 });
 
-// GET last 100 registrations (admin only)
-router.get("/list", checkAdmin, async (req, res) => {
+// 📋 Full list (secured)
+router.get("/list", auth, async (req, res) => {
   try {
     const [rows] = await db.query(
-      "SELECT id, reg_no, fullname, email, phone, passport, ticket_type, amount, payment_method, payment_status, created_at FROM registrations ORDER BY created_at DESC LIMIT 100"
+      "SELECT * FROM registrations ORDER BY created_at DESC"
     );
     res.json(rows);
   } catch (err) {
@@ -33,16 +56,25 @@ router.get("/list", checkAdmin, async (req, res) => {
   }
 });
 
-// GET public stats (count + totalAmount)
-router.get("/stats", async (req, res) => {
+// 📥 Download all registrations as CSV (secured)
+router.get("/download", auth, async (req, res) => {
   try {
     const [rows] = await db.query(
-      "SELECT COUNT(*) AS total, SUM(amount) AS totalAmount FROM registrations"
+      "SELECT reg_no, fullname, passport, email, phone, ticket_type, amount, payment_method, payment_status, created_at FROM registrations ORDER BY created_at DESC"
     );
-    res.json({ count: rows[0].total, totalAmount: rows[0].totalAmount || 0 });
+
+    if (rows.length === 0)
+      return res.status(404).json({ error: "No registrations found" });
+
+    const parser = new Parser();
+    const csv = parser.parse(rows);
+
+    res.header("Content-Type", "text/csv");
+    res.attachment("registrations.csv");
+    res.send(csv);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Database error" });
+    console.error("CSV export error:", err);
+    res.status(500).json({ error: "Failed to export CSV" });
   }
 });
 
