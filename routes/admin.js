@@ -8,7 +8,7 @@ const ADMIN_USER = process.env.ADMIN_USER || "admin";
 const ADMIN_PASS = process.env.ADMIN_PASS || "password";
 const SECRET_KEY = process.env.ADMIN_SECRET || "supersecret";
 
-// 🧩 Admin Login
+// Admin Login
 router.post("/login", (req, res) => {
   const { username, password } = req.body;
   if (username === ADMIN_USER && password === ADMIN_PASS) {
@@ -18,7 +18,7 @@ router.post("/login", (req, res) => {
   return res.status(401).json({ error: "Invalid credentials" });
 });
 
-// 🛡️ Middleware to verify token
+//  Middleware to verify token
 function auth(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader) return res.status(401).json({ error: "No token provided" });
@@ -32,7 +32,7 @@ function auth(req, res, next) {
   }
 }
 
-// 📊 Total count (public)
+// Total count (public)
 router.get("/count", async (req, res) => {
   try {
     const [rows] = await db.query("SELECT COUNT(*) AS total FROM registrations");
@@ -43,7 +43,7 @@ router.get("/count", async (req, res) => {
   }
 });
 
-// 📋 Full list (secured)
+// Full list (secured)
 router.get("/list", auth, async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -56,7 +56,7 @@ router.get("/list", auth, async (req, res) => {
   }
 });
 
-// 📥 Download all registrations as CSV (secured)
+// Download all registrations as CSV (secured)
 router.get("/download", auth, async (req, res) => {
   try {
     const [rows] = await db.query(
